@@ -3,8 +3,8 @@ import { useToast, friendlyError } from './Toast'
 import { useAuth } from '../context/AuthContext'
 import { canAccess } from '../lib/permissions'
 import { analyzeReceipt } from '../lib/gemini'
-import { fetchOrderLumpers, lumperAmount, sumUnpaidLumpers } from '../lib/lumpers'
-import { createLumpers, updateLumper, deleteLumper, setLumpersPaid } from '../lib/lumperActions'
+import { fetchOrderLumpers, lumperAmount, lumperCost, sumLumperCost } from '../lib/lumpers'
+import { createLumpers, updateLumper, deleteLumper, setLumpersPaid, setLumperFactoring } from '../lib/lumperActions'
 import DatePicker from './DatePicker'
 import ReceiptViewer from './ReceiptViewer'
 import InfoTip from './InfoTip'
@@ -68,7 +68,7 @@ const draftFromLumper = l => ({
  * load's value; an unpaid lumper is an expense of the truck's cycle (see
  * lib/lumpers.js) and shows up in the truck's Gastos tab.
  */
-export default function OrderLumpers({ orderId, orderNumber, truckId, cycleId, truckName, onChange }) {
+export default function OrderLumpers({ orderId, orderNumber, truckId, cycleId, truckName, discountPct, onChange }) {
   const toast = useToast()
   const { session } = useAuth()
   const canEdit = canAccess(session, 'orders', 'editar_ordenes')
@@ -87,7 +87,7 @@ export default function OrderLumpers({ orderId, orderNumber, truckId, cycleId, t
   const [editDraft, setEditDraft] = useState(null)
   const [viewing, setViewing] = useState(null)
 
-  const ctx = { orderId, orderNumber, truckId, cycleId, truckName }
+  const ctx = { orderId, orderNumber, truckId, cycleId, truckName, discountPct }
 
   useEffect(() => {
     let alive = true
@@ -183,8 +183,22 @@ export default function OrderLumpers({ orderId, orderNumber, truckId, cycleId, t
     }
   }
 
+  async function toggleFactoring(lumper) {
+    const factoring = !lumper.factoring
+    setLumpers(prev => prev.map(l => (l.id === lumper.id ? { ...l, factoring } : l)))
+    try {
+      const updated = await setLumperFactoring(session, ctx, lumper, factoring)
+      setLumpers(prev => prev.map(l => (l.id === lumper.id ? updated : l)))
+      changed()
+    } catch (err) {
+      setLumpers(prev => prev.map(l => (l.id === lumper.id ? lumper : l)))
+      toast.error(friendlyError(err.message))
+    }
+  }
+
   const total = lumpers.reduce((s, l) => s + lumperAmount(l), 0)
-  const pending = sumUnpaidLumpers(lumpers)
+  // What still counts as an expense: unpaid in full + the factoring's cut of the factored, paid ones
+  const pending = sumLumperCost(lumpers, discountPct)
 
   return (
     <div className="bg-gray-900 border border-gray-800 rounded-xl overflow-hidden">
@@ -303,13 +317,29 @@ export default function OrderLumpers({ orderId, orderNumber, truckId, cycleId, t
                       <input type="checkbox" checked={!!l.paid} disabled={!canEdit} onChange={() => togglePaid(l)} className="accent-emerald-500 w-3.5 h-3.5" />
                       <span className={`text-[10px] font-medium ${l.paid ? 'text-emerald-400' : 'text-gray-500'}`}>{l.paid ? 'Pagado' : 'Sin pagar'}</span>
                     </label>
+                    {/* Paid through factoring: comes back with the order's % taken off */}
+                    <button
+                      type="button"
+                      onClick={canEdit ? () => toggleFactoring(l) : undefined}
+                      disabled={!canEdit}
+                      title={l.factoring ? `Lo paga el factoring: se descuenta el ${discountPct}%` : 'Activar si este lumper lo paga el factoring'}
+                      className="flex items-center gap-1 shrink-0 disabled:cursor-default"
+                    >
+                      <span className={`relative w-6 h-3.5 rounded-full transition-colors ${l.factoring ? 'bg-orange-500' : 'bg-gray-600'}`}>
+                        <span className={`absolute top-0.5 left-0.5 w-2.5 h-2.5 bg-white rounded-full shadow transition-transform ${l.factoring ? 'translate-x-2.5' : ''}`} />
+                      </span>
+                      <span className={`text-[10px] font-medium ${l.factoring ? 'text-orange-300' : 'text-gray-500'}`}>Factoring{l.factoring ? ` ${discountPct}%` : ''}</span>
+                    </button>
                     <div className="min-w-0 flex-1">
                       <p className="text-xs text-gray-200 truncate">
                         {l.vendor || 'Lumper'}{l.receipt_number ? <span className="text-gray-500"> · #{l.receipt_number}</span> : null}
                       </p>
                       <p className="text-[10px] text-gray-600 truncate">{[l.date, l.city, l.notes].filter(Boolean).join(' · ') || '—'}</p>
                     </div>
-                    <span className={`text-sm font-semibold shrink-0 ${l.paid ? 'text-gray-500 line-through' : 'text-red-400'}`}>{fmt(lumperAmount(l))}</span>
+                    <span className="text-right shrink-0">
+                      <span className={`block text-sm font-semibold ${l.paid ? 'text-gray-500 line-through' : 'text-red-400'}`}>{fmt(lumperAmount(l))}</span>
+                      {l.paid && l.factoring && <span className="block text-[10px] text-orange-300" title="Lo que se queda el factoring sigue como gasto del camión">queda {fmt(lumperCost(l, discountPct))}</span>}
+                    </span>
                     <div className="flex items-center gap-0.5 shrink-0">
                       {l.receipt_path && (
                         <button onClick={() => setViewing(l)} title="Ver recibo" className="p-1 text-gray-500 hover:text-orange-400 transition-colors">
@@ -340,7 +370,7 @@ export default function OrderLumpers({ orderId, orderNumber, truckId, cycleId, t
                 <span className="text-gray-600">El lumper no cambia el valor de la carga</span>
                 <span className="text-gray-400">
                   Total lumper <span className="text-white font-semibold">{fmt(total)}</span>
-                  {pending > 0 && pending !== total && <span className="text-red-400"> · Sin pagar {fmt(pending)}</span>}
+                  {pending > 0 && pending !== total && <span className="text-red-400"> · Cuenta como gasto {fmt(pending)}</span>}
                 </span>
               </div>
             </div>

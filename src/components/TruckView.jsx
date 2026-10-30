@@ -7,7 +7,7 @@ import { canAccess, isSuperAdmin } from '../lib/permissions'
 import { logAudit } from '../lib/auditLog'
 import { readPageCache, usePageCacheSave } from '../lib/pageCache'
 import { leaseDriverDebit } from '../lib/orders'
-import { fetchCycleLumpers, sumUnpaidLumpers, lumperDate } from '../lib/lumpers'
+import { fetchCycleLumpers, sumLumperCost, lumperDate } from '../lib/lumpers'
 import OrdersTable from './OrdersTable'
 import ExpensesTab from './ExpensesTab'
 import AccountingTable from './AccountingTable'
@@ -206,7 +206,7 @@ export default function TruckView() {
       chofer: filteredExpenses.filter(r => r.category === 'Pago Chofer').reduce((s, r) => s + (Number(r.amount) || 0), 0),
       expenses: filteredExpenses.filter(r => r.category !== 'Pago Chofer').reduce((s, r) => s + (Number(r.amount) || 0), 0),
       // Lumpers still unpaid count as an expense; reimbursed ones stop counting
-      lumper: sumUnpaidLumpers(filteredLumpers),
+      lumper: sumLumperCost(filteredLumpers, discountPct),
       debito: filteredAccounting.reduce((s, r) => s + (Number(r.debit) || 0), 0),
       credito: filteredAccounting.reduce((s, r) => s + (Number(r.credit) || 0), 0),
       driverPayout,
@@ -552,7 +552,7 @@ export default function TruckView() {
           {/* Tab content */}
           <div key={tab} className="bg-gray-900 border border-gray-800 rounded-xl p-3 sm:p-5 animate-tab-in">
             {tab === 'orders' && <OrdersTable truckId={id} truckName={truck?.name} period={period} cycle={cycle} onDataChange={fetchSummary} readOnly={readOnly} discountPct={discountPct} isLease={truck?.is_lis} carriedOverOnly={viewingCarriedOver} />}
-            {tab === 'expenses' && <ExpensesTab truckId={id} truckName={truck?.name} period={period} cycle={cycle} onDataChange={fetchSummary} readOnly={readOnly} isLis={truck?.is_lis} />}
+            {tab === 'expenses' && <ExpensesTab truckId={id} truckName={truck?.name} period={period} cycle={cycle} onDataChange={fetchSummary} readOnly={readOnly} isLis={truck?.is_lis} discountPct={discountPct} />}
             {tab === 'accounting' && <AccountingTable truckId={id} truckName={truck?.name} period={period} cycle={cycle} onDataChange={fetchSummary} netIncome={netIncome} totalDiesel={summary.diesel} totalDef={summary.def} totalChofer={summary.chofer} totalExpenses={summary.expenses} totalLumper={summary.lumper || 0} discountPct={discountPct} readOnly={readOnly} previousBalance={previousBalance} />}
             {tab === 'owner_expenses' && <OwnerExpensesTable truckId={id} period={period} cycle={cycle} onDataChange={fetchSummary} readOnly={readOnly} ownerName={truck?.owner_name} />}
           </div>

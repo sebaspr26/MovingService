@@ -246,6 +246,8 @@ export default function OrderDetail({ orderId: propId, onClose, onSaved, default
   const [applyDiscount, setApplyDiscount] = useState(true)
   // No built-in 13%: a new order shows 0% until a truck is chosen, then that truck's own discount
   const [discountPercent, setDiscountPercent] = useState(0)
+  // Typed by hand: picking a truck no longer overwrites it with the truck's default %
+  const discountManualRef = useRef(false)
   const [miles, setMiles] = useState('')
   const [deadMiles, setDeadMiles] = useState('')
   const [invoiceNotes, setInvoiceNotes] = useState('')
@@ -933,7 +935,9 @@ export default function OrderDetail({ orderId: propId, onClose, onSaved, default
         dispatcher: dispatcher.trim() || null,
         ref_number: refNumber.trim() || null,
         rate: rate !== '' ? Number(rate) : 0,
-        apply_discount: applyDiscount,
+        // 0% = no factoring (a 0 in discount_percent would fall back to the truck's % in the balances)
+        apply_discount: applyDiscount && Number(discountPercent) > 0,
+        discount_percent: Number(discountPercent) || 0,
         miles: miles !== '' ? Number(miles) : 0,
         dead_miles: deadMilesToSave,
         invoice_notes: invoiceNotes.trim() || null,
@@ -960,7 +964,6 @@ export default function OrderDetail({ orderId: propId, onClose, onSaved, default
       let orderId = id
       if (isNew) {
         const truck = trucks.find(t => t.id === truckId)
-        record.discount_percent = Number(truck?.discount_percent) || 0
 
         const { data: existing } = await supabase.from('orders').select('id')
           .eq('truck_id', truckId).eq('order_number', record.order_number).limit(1)
@@ -987,7 +990,7 @@ export default function OrderDetail({ orderId: propId, onClose, onSaved, default
       } else {
         const saved = savedRef.current || {}
         const changes = {}
-        for (const f of ['truck_id', 'cycle_id', 'paid', 'status', 'rate', 'apply_discount']) {
+        for (const f of ['truck_id', 'cycle_id', 'paid', 'status', 'rate', 'apply_discount', 'discount_percent']) {
           if ((saved[f] ?? null) !== (record[f] ?? null)) changes[f] = { from: saved[f] ?? null, to: record[f] ?? null }
         }
         if (changes.truck_id) changes.truck_id = { from: trucks.find(t => t.id === saved.truck_id)?.name || null, to: trucks.find(t => t.id === record.truck_id)?.name || null }
@@ -1003,7 +1006,7 @@ export default function OrderDetail({ orderId: propId, onClose, onSaved, default
           extraInfo: { truck: trucks.find(t => t.id === truckId)?.name || null, rate: record.rate, status: record.status, changes },
         }, () => supabase.from('orders').update(record).eq('id', id))
         if (error) throw error
-        savedRef.current = { truck_id: record.truck_id, cycle_id: record.cycle_id, paid: record.paid, status: record.status, rate: record.rate, apply_discount: record.apply_discount, discount_percent: saved.discount_percent, pu_date: record.pu_date }
+        savedRef.current = { truck_id: record.truck_id, cycle_id: record.cycle_id, paid: record.paid, status: record.status, rate: record.rate, apply_discount: record.apply_discount, discount_percent: record.discount_percent, pu_date: record.pu_date }
         // Where this order was before the edit: the order that used to follow it
         // there gets a new previous delivery too
         if (saved.truck_id && saved.pu_date && (saved.truck_id !== record.truck_id || saved.pu_date !== record.pu_date)) {
@@ -1167,7 +1170,7 @@ export default function OrderDetail({ orderId: propId, onClose, onSaved, default
   }
 
   const rateNum = Number(rate) || 0
-  const netoPreview = applyDiscount ? rateNum * (1 - discountPercent / 100) : rateNum
+  const netoPreview = applyDiscount ? rateNum * (1 - (Number(discountPercent) || 0) / 100) : rateNum
   const selectedBroker = allBrokers.find(b => b.id === brokerId)
   const nextStatus = getNextStatus(status)
 
@@ -1412,7 +1415,7 @@ export default function OrderDetail({ orderId: propId, onClose, onSaved, default
                     }
                     setTruckId(val)
                     const t = trucks.find(x => x.id === val)
-                    if (t) setDiscountPercent(Number(t.discount_percent) || 0)
+                    if (t && !discountManualRef.current) setDiscountPercent(Number(t.discount_percent) || 0)
                     const assignedDriver = drivers.find(d => d.truck_id === val)
                     setDriverName(assignedDriver?.name || '')
                     setDriverId(assignedDriver?.id || null)
@@ -1461,7 +1464,29 @@ export default function OrderDetail({ orderId: propId, onClose, onSaved, default
               }`}>
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-3">
-                    <p className="text-xs font-medium text-gray-300 flex items-center gap-1">Descuento ({discountPercent}%)<InfoTip id="order.discount" size={14} /></p>
+                    <p className="text-xs font-medium text-gray-300 flex items-center gap-1">
+                      Factoring
+                      <span className={`inline-flex items-center rounded-md border px-1.5 ${applyDiscount ? 'border-orange-700/60 bg-gray-900/60' : 'border-gray-700 bg-gray-900/40 opacity-60'}`}>
+                        <input
+                          type="number"
+                          min="0"
+                          max="100"
+                          step="0.01"
+                          value={discountPercent}
+                          disabled={!applyDiscount}
+                          onChange={e => {
+                            discountManualRef.current = true
+                            const v = e.target.value
+                            setDiscountPercent(v === '' ? '' : Math.max(0, Math.min(100, Number(v))))
+                            if (!isNew) setDirty(true)
+                          }}
+                          aria-label="Porcentaje de descuento de factoring"
+                          className="w-12 bg-transparent text-xs font-semibold text-orange-300 text-right py-0.5 focus:outline-none disabled:cursor-not-allowed"
+                        />
+                        <span className="text-orange-300/80">%</span>
+                      </span>
+                      <InfoTip id="order.discount" size={14} />
+                    </p>
                     {rateNum > 0 && (
                       <p className="text-[11px] text-gray-500">
                         {fmt(rateNum)} → <span className="text-gray-400">{fmt(netoPreview)}</span>
@@ -1470,7 +1495,7 @@ export default function OrderDetail({ orderId: propId, onClose, onSaved, default
                   </div>
                   <button
                     type="button"
-                    onClick={() => setApplyDiscount(v => !v)}
+                    onClick={() => { setApplyDiscount(v => !v); if (!isNew) setDirty(true) }}
                     className={`relative w-9 h-5 rounded-full transition-colors ${
                       applyDiscount ? 'bg-orange-500' : 'bg-gray-600'
                     }`}
@@ -1663,6 +1688,8 @@ export default function OrderDetail({ orderId: propId, onClose, onSaved, default
               truckId={savedRef.current?.truck_id ?? (truckId || null)}
               cycleId={savedRef.current?.cycle_id ?? cycleId}
               truckName={trucks.find(t => t.id === (savedRef.current?.truck_id ?? truckId))?.name}
+              // Same % the balances use: the order's saved one, else the truck's
+              discountPct={Number(savedRef.current?.discount_percent) || Number(trucks.find(t => t.id === (savedRef.current?.truck_id ?? truckId))?.discount_percent) || 13}
               onChange={() => clearInvoiceCache(id)}
             />
           )}

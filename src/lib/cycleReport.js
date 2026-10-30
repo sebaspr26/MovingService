@@ -1,6 +1,6 @@
 import { supabase } from './supabase'
 import { orderNet, leaseDriverDebit, STATUS_CONFIG } from './orders'
-import { fetchCycleLumpers } from './lumpers'
+import { fetchCycleLumpers, lumperCost, lumperFactoringPct } from './lumpers'
 import { computeTruckBalance } from './balance'
 import { getCompanySettings, getLogoUrl } from './company'
 import { htmlToPdfBase64 } from './pdf'
@@ -120,13 +120,16 @@ function buildLedger(d) {
     const isDriverPay = r.source_payment_type || r.category === 'Pago Chofer'
     rows.push({ date: r.date, kind: isDriverPay ? 'Pago chofer' : `Gasto · ${r.category || 'Otros'}`, desc: r.description || '—', sub: r.invoice_number && r.invoice_number !== 'REC' ? `Factura ${r.invoice_number}` : '', by: by(r), credit: 0, debit: Number(r.amount) || 0, sort: 4 })
   }
-  // An unpaid lumper is an expense; a reimbursed one is listed but moves nothing
+  // An unpaid lumper is an expense; a reimbursed one moves nothing, except the
+  // factoring's cut when it was reimbursed through factoring
+  const lumperPct = Number(d.truck?.discount_percent) || 13
   for (const r of d.lumpers) {
+    const pct = lumperFactoringPct(r, lumperPct)
     rows.push({
       date: r.date || r.orders?.pu_date, kind: 'Lumper',
       desc: [r.vendor || 'Lumper', r.orders?.order_number && `Orden #${r.orders.order_number}`].filter(Boolean).join(' · '),
-      sub: [r.receipt_number && `Recibo ${r.receipt_number}`, r.paid && 'Pagado — ya no cuenta como gasto'].filter(Boolean).join(' · '),
-      by: r.created_by_name || r.created_by_email || '', credit: 0, debit: r.paid ? 0 : Number(r.amount) || 0, sort: 4,
+      sub: [r.receipt_number && `Recibo ${r.receipt_number}`, r.paid && (r.factoring ? `Pagado por factoring — queda el ${pct}%` : 'Pagado — ya no cuenta como gasto')].filter(Boolean).join(' · '),
+      by: r.created_by_name || r.created_by_email || '', credit: 0, debit: lumperCost(r, pct), sort: 4,
     })
   }
   for (const r of d.accounting) {

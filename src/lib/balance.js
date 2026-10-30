@@ -1,7 +1,7 @@
 import { supabase } from './supabase'
 import { getActiveCycle, getLatestClosedCycle } from './cycles'
 import { leaseDriverDebit } from './orders'
-import { fetchCycleLumpers, sumUnpaidLumpers } from './lumpers'
+import { fetchCycleLumpers, sumLumperCost } from './lumpers'
 import { logAudit } from './auditLog'
 import { getActiveCompanyId } from './company'
 
@@ -43,7 +43,7 @@ export async function computeTruckBalance(truckId, cycleId) {
   const driverPayout = truckRes.data?.is_lis ? leaseDriverDebit(paidRows, leaseDriver.data, settledOrderIds) : 0
 
   // Lumpers still unpaid count as an expense; reimbursed ones stop counting
-  const lumperTotal = sumUnpaidLumpers(lumpers)
+  const lumperTotal = sumLumperCost(lumpers, discountPct)
 
   const totalDebito = dieselTotal + defTotal + expenseTotal + acctDebit + driverPayout + lumperTotal
   const totalCredito = previousBalance + netIncome + acctCredit

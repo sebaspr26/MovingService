@@ -262,9 +262,9 @@ export const HELP = {
     tip: 'El rate por milla = rate ÷ (millas cargadas + DH).',
   },
   'order.discount': {
-    title: 'Descuento',
-    text: 'Porcentaje que se le descuenta a la orden para sacar el neto del camión. Si lo desmarcas, la orden no lleva descuento.',
-    tip: 'El % por defecto viene del camión.',
+    title: 'Factoring',
+    text: 'Porcentaje que cobra el factoring sobre esta orden; con eso sale el neto del camión. Puedes cambiar el % de esta orden escribiéndolo en la cajita. Si apagas el switch, la orden no lleva descuento.',
+    tip: 'El % arranca con el del camión; si lo escribes a mano, se queda el tuyo aunque cambies de camión.',
   },
   'order.route': {
     title: 'Ruta',

@@ -7,7 +7,7 @@ import { readPageCache, usePageCacheSave } from '../lib/pageCache'
 import { computeTruckBalance, logBalanceChange } from '../lib/balance'
 import AddReceiptModal from './AddReceiptModal'
 import ReceiptViewer from './ReceiptViewer'
-import { fetchCycleLumpers, lumperDate, lumperAmount, sumUnpaidLumpers } from '../lib/lumpers'
+import { fetchCycleLumpers, lumperDate, lumperAmount, sumLumperCost } from '../lib/lumpers'
 import { setLumpersPaid } from '../lib/lumperActions'
 import InfoTip from './InfoTip'
 
@@ -21,7 +21,7 @@ const FILTERS = [
   { key: 'lumper', label: 'Lumper' },
 ]
 
-export default function ExpensesTab({ truckId, truckName, period, cycle, onDataChange, readOnly, isLis }) {
+export default function ExpensesTab({ truckId, truckName, period, cycle, onDataChange, readOnly, isLis, discountPct }) {
   const toast = useToast()
   const navigate = useNavigate()
   const { session } = useAuth()
@@ -103,7 +103,7 @@ export default function ExpensesTab({ truckId, truckName, period, cycle, onDataC
   const choferTotal = choferRows.reduce((s, r) => s + (Number(r.amount) || 0), 0)
   const expenseTotal = otherExpenseRows.reduce((s, r) => s + (Number(r.amount) || 0), 0)
   // Only unpaid lumpers are an expense; reimbursed ones stay listed but don't count
-  const lumperTotal = sumUnpaidLumpers(lumperRows)
+  const lumperTotal = sumLumperCost(lumperRows, discountPct)
   const grandTotal = dieselTotal + defTotal + choferTotal + expenseTotal + lumperTotal
 
   // Counts per type for filter badges

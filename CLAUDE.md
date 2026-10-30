@@ -128,6 +128,7 @@ supabase/
   038_truck_type.sql         - trucks.truck_type (box_truck/dry_van/reefer, NULL = sin eleccion). Correr a mano
   039_maintenance.sql        - truck_maintenance (config por camion), maintenance_logs (servicios hechos), maintenance_alert_reads (alertas leidas por usuario). Correr a mano
   042_payment_adjustments.sql - adjustments jsonb en dispatcher_payments y driver_payments: [{type:'deduct'|'add', description, amount}]. Correr a mano; antes de eso los pagos SIN ajustes se guardan igual (la columna solo se manda si hay ajustes)
+  043_lumper_factoring.sql   - order_lumpers.factoring boolean (lumper pagado por el factoring: al pagarse queda como gasto solo el % de la orden). Correr a mano
   034_ifta.sql               - IFTA: company_settings.features (jsonb, { ifta: true } por empresa, Configuracion > Modulos), trucks.ifta (solo dry van), orders.state_miles (millas por estado de la ruta HERE, loaded/empty), tabla ifta_filings (trimestres declarados)
 ```
 
@@ -235,6 +236,10 @@ All tables have RLS enabled with open policies (no auth yet).
 
 ## Key Business Logic
 
+### Factoring (descuento) de la orden
+- En OrderDetail el switch se llama **Factoring** y tiene una cajita con el % editable por orden (arranca con el % del camion; si se escribe a mano, elegir otro camion ya no lo pisa — `discountManualRef`)
+- Se guarda `discount_percent` en TODAS las ordenes (nuevas y editadas) y se audita el cambio. 0% = `apply_discount=false` (un 0 en discount_percent caeria al % del camion en los balances)
+
 ### Order Status Flow
 8 estados: 6 secuenciales + 2 terminales:
 1. **Reservada** (booked, azul) — orden creada sin camion asignado
@@ -258,7 +263,7 @@ All tables have RLS enabled with open policies (no auth yet).
 
 ### Lumper (order_lumpers)
 - En OrderDetail (orden ya guardada) seccion **Lumper**: uno o varios lumpers, cada uno con su recibo. **No cambia el valor de la carga** (`orders.rate` queda igual; una carga de $1000 con lumper de $100 sigue valiendo $1000 en caja)
-- **Sin pagar (`paid=false`)**: cuenta como un gasto normal del camion/ciclo de su orden (debito). **Pagado (`paid=true`)**: ya no cuenta (se devuelve el monto). Se calcula en los 4 lugares del balance: lib/balance.js, lib/dashboardData.js, TruckView.fetchSummary, lib/cycleReport.js (+ fila auto "Lumper sin pagar" en AccountingTable)
+- **Sin pagar (`paid=false`)**: cuenta como un gasto normal del camion/ciclo de su orden (debito). **Pagado (`paid=true`)**: ya no cuenta (se devuelve el monto). **Pagado con `factoring=true`** (switch "Factoring" en cada lumper): el factoring devuelve el monto menos el MISMO % de la orden (orders.discount_percent, si no el del camion), asi que ese % sigue como gasto. Formula unica: `lumperCost`/`sumLumperCost` (lib/lumpers.js); fetchCycleLumpers trae `orders.discount_percent` Se calcula en los 4 lugares del balance: lib/balance.js, lib/dashboardData.js, TruckView.fetchSummary, lib/cycleReport.js (+ fila auto "Lumper sin pagar" en AccountingTable)
 - Camion y ciclo del lumper = los de su orden (join `orders!inner`), asi sigue a la orden si se reasigna o pasa por carry-over
 - Tab Gastos del camion: filtro/seccion **Lumper** con checkbox "Pagado" (desmarcado = sin pagar = gasto) y link a la orden
 - Al marcar una orden como pagada (OrdersView toggle + select de status, OrdersTable checkbox, OrderDetail status bar) si tiene lumpers sin pagar sale un dialogo "¿ya se pago el lumper?": Si → los marca pagados; No → quedan como gasto. TONU no pregunta

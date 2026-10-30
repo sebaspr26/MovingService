@@ -1,7 +1,7 @@
 import { supabase } from './supabase'
 import { getAllowedTruckIds } from './permissions'
 import { leaseDriverDebit } from './orders'
-import { fetchCycleLumpers, sumUnpaidLumpers } from './lumpers'
+import { fetchCycleLumpers, sumLumperCost } from './lumpers'
 
 // Dashboard data in two waves of requests. It used to ask truck by truck
 // (cycle, then 7 queries each, 3 waves in a row). From Colombia every round
@@ -50,7 +50,7 @@ function summarize(truck, cycle, rows, leaseDriver, settledOrderIds) {
   const acctDebit = sum(rows.accounting, 'debit')
   const acctCredit = sum(rows.accounting, 'credit')
   // Lumpers still unpaid count as an expense; reimbursed ones stop counting
-  const lumperTotal = sumUnpaidLumpers(rows.lumpers)
+  const lumperTotal = sumLumperCost(rows.lumpers, truckDiscountPct)
   // LEASE: "pago al conductor" debita la parte del conductor, salvo ordenes ya
   // cubiertas por un pago registrado (esas van como gasto "Pago Chofer")
   const driverPayout = truck.is_lis ? leaseDriverDebit(paidOrders, leaseDriver, settledOrderIds) : 0

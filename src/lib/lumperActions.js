@@ -2,14 +2,25 @@ import { supabase } from './supabase'
 import { computeTruckBalance, logBalanceChain } from './balance'
 import { logAudit } from './auditLog'
 import { uploadReceipt } from './receipts'
-import { fetchOrderLumpers, lumperAmount } from './lumpers'
+import { fetchOrderLumpers, lumperAmount, lumperCost } from './lumpers'
 
 // Writes on order_lumpers. Every one of them can move the truck's balance (an
 // unpaid lumper is an expense of its cycle), so each is recorded in Auditoria with
 // the truck/company balance before and after.
 //
-// ctx = { orderId, orderNumber, truckId, cycleId, truckName } — the order the
-// lumpers hang from. Without truck+cycle the action is logged without balances.
+// ctx = { orderId, orderNumber, truckId, cycleId, truckName, discountPct } — the
+// order the lumpers hang from (discountPct = its factoring %, for factored
+// lumpers). Without truck+cycle the action is logged without balances.
+
+const costOf = (l, ctx) => lumperCost(l, ctx.discountPct)
+
+// Callers that don't know the order's factoring % (Órdenes list, Gastos tab):
+// read it like the balances do — the order's discount_percent, else its truck's, else 13
+async function withPct(ctx) {
+  if (ctx.discountPct != null || !ctx.orderId) return ctx
+  const { data } = await supabase.from('orders').select('discount_percent, trucks(discount_percent)').eq('id', ctx.orderId).maybeSingle()
+  return { ...ctx, discountPct: Number(data?.discount_percent) || Number(data?.trucks?.discount_percent) || 13 }
+}
 
 const fmtMoney = n => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(n)
 
@@ -68,6 +79,7 @@ const EDITABLE = ['amount', 'vendor', 'receipt_number', 'date', 'city', 'notes']
 
 /** Edits a lumper's fields (`patch`) and returns the updated row. */
 export async function updateLumper(session, ctx, lumper, patch) {
+  ctx = await withPct(ctx)
   const clean = {}
   for (const f of EDITABLE) {
     if (!(f in patch)) continue
@@ -82,17 +94,18 @@ export async function updateLumper(session, ctx, lumper, patch) {
   const balanceBefore = await balanceOf(ctx)
   const { data, error } = await supabase.from('order_lumpers').update(clean).eq('id', lumper.id).select().single()
   if (error) throw error
-  // Only an unpaid lumper is an expense: editing a reimbursed one moves nothing
-  const delta = lumper.paid ? 0 : -(lumperAmount(data) - lumperAmount(lumper))
+  // What it costs the cycle (unpaid = all; reimbursed = 0 or the factoring's cut)
+  const delta = -(costOf(data, ctx) - costOf(lumper, ctx))
   audit(session, ctx, balanceBefore, [{ action: 'update_lumper', entityId: lumper.id, delta, extraInfo: infoOf(data, ctx, { changes }) }])
   return data
 }
 
 export async function deleteLumper(session, ctx, lumper) {
+  ctx = await withPct(ctx)
   const balanceBefore = await balanceOf(ctx)
   const { error } = await supabase.from('order_lumpers').delete().eq('id', lumper.id)
   if (error) throw error
-  audit(session, ctx, balanceBefore, [{ action: 'delete_lumper', entityId: lumper.id, delta: lumper.paid ? 0 : lumperAmount(lumper), extraInfo: infoOf(lumper, ctx) }])
+  audit(session, ctx, balanceBefore, [{ action: 'delete_lumper', entityId: lumper.id, delta: costOf(lumper, ctx), extraInfo: infoOf(lumper, ctx) }])
 }
 
 /**
@@ -100,6 +113,7 @@ export async function deleteLumper(session, ctx, lumper) {
  * amount comes back to the truck) or unpaid (they count again). Returns the rows.
  */
 export async function setLumpersPaid(session, ctx, lumpers, paid) {
+  ctx = await withPct(ctx)
   const changing = lumpers.filter(l => !!l.paid !== paid)
   if (!changing.length) return lumpers
   const balanceBefore = await balanceOf(ctx)
@@ -109,8 +123,28 @@ export async function setLumpersPaid(session, ctx, lumpers, paid) {
   if (error) throw error
   audit(session, ctx, balanceBefore, changing.map(l => ({
     action: paid ? 'pay_lumper' : 'unpay_lumper', entityId: l.id,
-    delta: paid ? lumperAmount(l) : -lumperAmount(l), extraInfo: infoOf(l, ctx),
+    delta: costOf(l, ctx) - costOf({ ...l, paid }, ctx), extraInfo: infoOf(l, ctx),
   })))
+  return data
+}
+
+/**
+ * Factoring on/off for a lumper: a factored lumper comes back with the order's
+ * factoring % taken off, so once paid that % stays as an expense. Returns the row.
+ */
+export async function setLumperFactoring(session, ctx, lumper, factoring) {
+  ctx = await withPct(ctx)
+  if (!!lumper.factoring === factoring) return lumper
+  const balanceBefore = await balanceOf(ctx)
+  const { data, error } = await supabase.from('order_lumpers').update({ factoring }).eq('id', lumper.id).select().single()
+  if (error) {
+    if (/factoring/i.test(error.message || '')) throw new Error('Falta correr supabase/043_lumper_factoring.sql en Supabase para guardar el factoring del lumper.')
+    throw error
+  }
+  audit(session, ctx, balanceBefore, [{
+    action: factoring ? 'factoring_on_lumper' : 'factoring_off_lumper', entityId: lumper.id,
+    delta: costOf(lumper, ctx) - costOf(data, ctx), extraInfo: infoOf(data, ctx, { factoring_pct: ctx.discountPct ?? null }),
+  }])
   return data
 }
 
