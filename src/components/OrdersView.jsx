@@ -4,6 +4,7 @@ import { askLumpersOnOrderPaid } from '../lib/lumperActions'
 import { createPortal } from 'react-dom'
 import { supabase } from '../lib/supabase'
 import { STATUS_CONFIG, ALL_STATUSES, fmt, orderNet } from '../lib/orders'
+import { groupBrokerOrders } from '../lib/brokerGroups'
 import { getOrdersCache, refreshOrders, patchOrdersCache, loadDispatcherDirectory, migrateDispatcherNames } from '../lib/ordersData'
 import OrderDetail from './OrderDetail'
 import DateRangePicker from './DateRangePicker'
@@ -867,25 +868,18 @@ export default function OrdersView() {
 
           {/* Brokers / Customers treemap */}
           {(() => {
-            const brokerCounts = {}
-            baseFiltered.forEach(o => {
-              if (o.broker_id && brokers[o.broker_id]) {
-                brokerCounts[o.broker_id] = (brokerCounts[o.broker_id] || 0) + 1
-              }
-            })
-            const sorted = Object.entries(brokerCounts)
-              .map(([id, count]) => ({ id, count, name: brokers[id]?.name || '' }))
-              .sort((a, b) => b.count - a.count)
-              .slice(0, 6)
+            // Copies of the same broker (same name, or TQL = Total Quality Logistics) count as one
+            const sorted = groupBrokerOrders(baseFiltered, brokers).slice(0, 6).map(g => ({ ...g, id: g.key }))
             if (!sorted.length) return null
             const total = sorted.reduce((s, b) => s + b.count, 0)
             const TILE_COLORS = ['#1e3a8a', '#1e40af', '#1d4ed8', '#2563eb', '#3b82f6', '#60a5fa']
             const [first, ...rest] = sorted
             const leftPct = Math.max(42, Math.min(62, Math.round((first.count / total) * 100)))
             // Click = show only that broker's orders; click it again = all brokers
-            const pickBroker = id => setFilterBrokers(prev => (prev.length === 1 && prev[0] === id ? [] : [id]))
-            const isPicked = id => filterBrokers.length === 1 && filterBrokers[0] === id
-            const tileRing = id => isPicked(id) ? 'ring-2 ring-orange-400 ring-offset-1 ring-offset-gray-900' : ''
+            // A group filters by all its copies
+            const isPicked = g => filterBrokers.length === g.ids.length && g.ids.every(id => filterBrokers.includes(id))
+            const pickBroker = g => setFilterBrokers(isPicked(g) ? [] : g.ids)
+            const tileRing = g => isPicked(g) ? 'ring-2 ring-orange-400 ring-offset-1 ring-offset-gray-900' : ''
             return (
               <div className="bg-gray-900/60 border border-gray-800/60 rounded-xl p-3 mt-2">
                 <div className="flex items-center justify-between mb-2">
@@ -898,9 +892,9 @@ export default function OrdersView() {
                 <div className="flex gap-1 h-28 mb-2">
                   <button
                     type="button"
-                    onClick={() => pickBroker(first.id)}
-                    title={`${first.name} — ${isPicked(first.id) ? 'quitar filtro' : 'ver solo sus órdenes'}`}
-                    className={`rounded-lg flex items-center justify-center p-1.5 text-center shrink-0 transition hover:brightness-125 active:scale-[0.97] ${tileRing(first.id)}`}
+                    onClick={() => pickBroker(first)}
+                    title={`${first.name} — ${isPicked(first) ? 'quitar filtro' : 'ver solo sus órdenes'}`}
+                    className={`rounded-lg flex items-center justify-center p-1.5 text-center shrink-0 transition hover:brightness-125 active:scale-[0.97] ${tileRing(first)}`}
                     style={{ width: `${leftPct}%`, background: TILE_COLORS[0] }}
                   >
                     <span className="text-white text-[9px] font-bold leading-tight">{first.name.length > 20 ? first.name.slice(0, 18) + '…' : first.name}</span>
@@ -910,9 +904,9 @@ export default function OrdersView() {
                       <button
                         type="button"
                         key={b.id}
-                        onClick={() => pickBroker(b.id)}
-                        title={`${b.name} — ${isPicked(b.id) ? 'quitar filtro' : 'ver solo sus órdenes'}`}
-                        className={`rounded-lg flex items-center justify-center p-1 flex-1 text-center overflow-hidden transition hover:brightness-125 active:scale-[0.97] ${tileRing(b.id)}`}
+                        onClick={() => pickBroker(b)}
+                        title={`${b.name} — ${isPicked(b) ? 'quitar filtro' : 'ver solo sus órdenes'}`}
+                        className={`rounded-lg flex items-center justify-center p-1 flex-1 text-center overflow-hidden transition hover:brightness-125 active:scale-[0.97] ${tileRing(b)}`}
                         style={{ background: TILE_COLORS[i + 1] }}
                       >
                         <span className="text-white text-[8px] font-semibold leading-tight">{b.name.length > 12 ? b.name.slice(0, 11) + '…' : b.name}</span>
@@ -926,12 +920,12 @@ export default function OrdersView() {
                     <button
                       type="button"
                       key={b.id}
-                      onClick={() => pickBroker(b.id)}
-                      title={`${b.name} — ${isPicked(b.id) ? 'quitar filtro' : 'ver solo sus órdenes'}`}
-                      className={`flex items-center gap-1.5 min-w-0 rounded px-0.5 -mx-0.5 text-left transition-colors ${isPicked(b.id) ? 'bg-orange-500/15' : 'hover:bg-gray-800/60'}`}
+                      onClick={() => pickBroker(b)}
+                      title={`${b.name} — ${isPicked(b) ? 'quitar filtro' : 'ver solo sus órdenes'}`}
+                      className={`flex items-center gap-1.5 min-w-0 rounded px-0.5 -mx-0.5 text-left transition-colors ${isPicked(b) ? 'bg-orange-500/15' : 'hover:bg-gray-800/60'}`}
                     >
                       <div className="w-2 h-2 rounded-sm shrink-0" style={{ background: TILE_COLORS[i] || TILE_COLORS[5] }} />
-                      <span className={`text-[9px] truncate flex-1 ${isPicked(b.id) ? 'text-orange-300' : 'text-gray-500'}`}>{b.name.length > 9 ? b.name.slice(0, 8) + '…' : b.name}</span>
+                      <span className={`text-[9px] truncate flex-1 ${isPicked(b) ? 'text-orange-300' : 'text-gray-500'}`}>{b.name.length > 9 ? b.name.slice(0, 8) + '…' : b.name}</span>
                       <span className="text-[9px] font-bold text-gray-300 tabular-nums shrink-0">{b.count}</span>
                     </button>
                   ))}
