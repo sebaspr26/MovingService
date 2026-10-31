@@ -65,6 +65,8 @@ export async function createLumpers(session, ctx, drafts, file) {
     city: d.city?.trim() || null,
     notes: d.notes?.trim() || null,
     receipt_path: receiptPath,
+    // Lumpers are usually paid back through factoring: start with it on (one tap less)
+    factoring: true,
     ...actor(session),
   }))
   const { data, error } = await supabase.from('order_lumpers').insert(rows).select()

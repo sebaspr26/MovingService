@@ -169,6 +169,26 @@ function StatusSelect({ row, onChange, disabled }) {
   )
 }
 
+// Whether this load was already paid out, for phones/tablets (lg:hidden): a
+// dispatcher sees his own commission, a driver his own pay, admins both
+function PayoutTags({ pm, role }) {
+  const isDrv = role === 'driver' || role === 'driver_lease'
+  const isDisp = role === 'dispatcher'
+  const tag = (paid, num, label) => paid
+    ? <span className="inline-flex items-center gap-0.5 text-[10px] font-medium text-green-400 bg-green-900/20 border border-green-800/40 rounded-full px-1.5 py-px whitespace-nowrap">
+        <svg className="w-2.5 h-2.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}><path strokeLinecap="round" strokeLinejoin="round" d="m4.5 12.75 6 6 9-13.5" /></svg>
+        {label} #{num}
+      </span>
+    : <span className="text-[10px] text-gray-500 whitespace-nowrap">{label === 'Pagada' ? 'Sin pagar' : `${label} sin pagar`}</span>
+  return (
+    <div className="lg:hidden mt-1 flex flex-col items-end gap-0.5">
+      {isDrv ? tag(pm?.drvPaid, pm?.drvNum, 'Pagada')
+        : isDisp ? tag(pm?.dispPaid, pm?.dispNum, 'Pagada')
+        : <>{tag(pm?.dispPaid, pm?.dispNum, 'Disp.')}{tag(pm?.drvPaid, pm?.drvNum, 'Cond.')}</>}
+    </div>
+  )
+}
+
 export default function OrdersView() {
   const navigate = useNavigate()
   const { session } = useAuth()
@@ -730,6 +750,8 @@ export default function OrdersView() {
                         {Number(row.rate) > 0 && (Number(row.miles || 0) + Number(row.dead_miles || 0)) > 0 && (
                           <div className="text-[10px] text-gray-500">${(Number(row.rate) / (Number(row.miles || 0) + Number(row.dead_miles || 0))).toFixed(2)}/mi</div>
                         )}
+                        {/* Phone/tablet: the Pago Disp./Pago Cond. columns are hidden, so say it here */}
+                        <PayoutTags pm={paymentMap[row.id]} role={userRole} />
                       </td>
                       <td className="py-2 sm:py-3.5 pr-3 text-center hidden lg:table-cell" onClick={e => e.stopPropagation()}>
                         {(() => {
