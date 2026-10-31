@@ -14,6 +14,7 @@ import { computeTruckBalance, logBalanceChange } from '../lib/balance'
 import InfoTip from './InfoTip'
 import { AdjustmentsEditor, AdjustmentsBreakdown } from './PaymentAdjustments'
 import { cleanAdjustments, adjustmentsNet } from '../../api/_adjustments.js'
+import { nextPaymentNumber } from '../lib/paymentNumbers'
 
 const MODE_COLORS = {
   flat_rate:  { badge: 'bg-blue-900/30 text-blue-400 border-blue-800/40',   payout: 'text-blue-400',   payoutBg: 'bg-blue-600/15 border-blue-600/30' },
@@ -240,6 +241,9 @@ export default function DriverPaymentModal({ driver, truck, onClose, highlightPa
       periodEnd = sorted[sorted.length - 1]?.do_date || sorted[sorted.length - 1]?.pu_date || today
     }
 
+    // From the database, not the screen's count (see lib/paymentNumbers.js)
+    const paymentNumber = await nextPaymentNumber('driver_payments', 'driver_id', driver.id, payments.length + 1)
+
     const { data: newPayment, error } = await supabase.from('driver_payments').insert({
       driver_id: driver.id,
       driver_name: driverName,
@@ -254,7 +258,7 @@ export default function DriverPaymentModal({ driver, truck, onClose, highlightPa
       period_start: periodStart,
       period_end: periodEnd,
       order_ids: [...selectedIds],
-      payment_number: payments.length + 1,
+      payment_number: paymentNumber,
       company_id: getActiveCompanyId(),
       // Only sent when there are some, so payments keep saving before 042 is run
       ...(adj.length && { adjustments: adj }),

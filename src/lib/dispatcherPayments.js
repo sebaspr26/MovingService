@@ -3,6 +3,7 @@ import { computeTruckBalance, logBalanceChange } from './balance'
 import { getActiveCompanyId } from './company'
 import { htmlToPdfBase64 } from './pdf'
 import { cleanAdjustments, adjustmentsNet } from '../../api/_adjustments.js'
+import { nextPaymentNumber } from './paymentNumbers'
 
 // Dispatcher payments, shared by the per-dispatcher modal and the union modal.
 // One payment = one dispatcher_payments row + one "Pago Dispatcher" expense per
@@ -39,6 +40,8 @@ export async function createDispatcherPayment({ session, toast, user, orders, co
   const sorted = [...orders].sort((a, b) => (a.pu_date || '') < (b.pu_date || '') ? -1 : 1)
   const periodStart = sorted[0]?.pu_date || today
   const periodEnd = sorted[sorted.length - 1]?.do_date || sorted[sorted.length - 1]?.pu_date || today
+  // From the database, not the screen's count (see lib/paymentNumbers.js)
+  const number = await nextPaymentNumber('dispatcher_payments', 'dispatcher_email', dispatcherEmail, paymentNumber)
 
   const { data: newPayment, error } = await supabase.from('dispatcher_payments').insert({
     dispatcher_email: dispatcherEmail,
@@ -50,7 +53,7 @@ export async function createDispatcherPayment({ session, toast, user, orders, co
     period_start: periodStart,
     period_end: periodEnd,
     order_ids: orders.map(o => o.id),
-    payment_number: paymentNumber,
+    payment_number: number,
     company_id: cId,
     ...(union && { union_id: union.id, union_group: union.group }),
     // Only sent when there are some, so payments keep saving before 042 is run
