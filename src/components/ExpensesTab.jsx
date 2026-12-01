@@ -10,6 +10,7 @@ import ReceiptViewer from './ReceiptViewer'
 import { fetchCycleLumpers, lumperDate, lumperAmount, sumLumperCost } from '../lib/lumpers'
 import { setLumpersPaid } from '../lib/lumperActions'
 import InfoTip from './InfoTip'
+import { byDateDesc } from '../lib/sortRows'
 
 
 const FILTERS = [
@@ -76,7 +77,7 @@ export default function ExpensesTab({ truckId, truckName, period, cycle, onDataC
     ...expenseRows.filter(r => r.category !== 'Pago Chofer').map(r => ({ ...r, _type: 'expense', _amount: Number(r.amount) || 0, _desc: r.description })),
     // Lumpers come from the order (order_lumpers): invoice_number is the receipt's
     ...lumperRows.map(r => ({ ...r, _type: 'lumper', _amount: lumperAmount(r), _desc: r.vendor || 'Lumper', invoice_number: r.receipt_number })),
-  ].sort((a, b) => (a.created_at || '').localeCompare(b.created_at || ''))
+  ].sort(byDateDesc('date')) // newest date first; same date = the one added last first
 
   const filteredByType = filter === 'all' ? allRows : allRows.filter(r => r._type === filter)
 
