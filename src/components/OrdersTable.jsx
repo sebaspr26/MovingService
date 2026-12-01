@@ -14,7 +14,7 @@ import { canAccess, isSuperAdmin, canDelete } from '../lib/permissions'
 import OrderDetail from './OrderDetail'
 import DatePicker from './DatePicker'
 import InfoTip from './InfoTip'
-import { byDateDesc } from '../lib/sortRows'
+import { byDateAsc } from '../lib/sortRows'
 
 export default function OrdersTable({ truckId, truckName, period, cycle, onDataChange, readOnly, discountPct, isLease, carriedOverOnly }) {
   const toast = useToast()
@@ -267,8 +267,8 @@ export default function OrdersTable({ truckId, truckName, period, cycle, onDataC
       )
     : rows
 
-  // Newest pickup date first; same date = the one added last first
-  const visible = (carriedOverOnly ? filtered.filter(r => r.carried_over) : filtered).slice().sort(byDateDesc('pu_date'))
+  // Oldest pickup date first; same date = the one added first on top
+  const visible = (carriedOverOnly ? filtered.filter(r => r.carried_over) : filtered).slice().sort(byDateAsc('pu_date'))
 
   const paidRows = rows.filter(r => r.paid)
   const total = paidRows.reduce((s, r) => {
