@@ -339,10 +339,11 @@ export default function OrdersTable({ truckId, truckName, period, cycle, onDataC
               <th className="pb-2 pr-4">DO Date</th>
               <th className="pb-2 pr-4">DO City</th>
               <th className="pb-2 pr-4 text-right">Miles</th>
-              <th className="pb-2 pr-4 text-right">Rate</th>
               <th className="pb-2 pr-4 text-center">Desc.</th>
               <th className="pb-2 pr-4">Agregado por</th>
-              {!readOnly && <th className="pb-2 w-16"></th>}
+              {!readOnly && <th className="pb-2 pr-3 w-16"></th>}
+              {/* Rate last, after Agregado por and the edit buttons */}
+              <th className="pb-2 pr-1 text-right">Rate</th>
             </tr>
           </thead>
           <tbody>
@@ -431,12 +432,6 @@ export default function OrdersTable({ truckId, truckName, period, cycle, onDataC
                   <td className="py-2.5 pr-4 whitespace-nowrap tabular-nums">{row.do_date}</td>
                   <td className="py-2.5 pr-4 max-w-[160px] truncate" title={row.do_city || ''}>{row.do_city}</td>
                   <td className="py-2.5 pr-4 text-right">{Number(row.miles || 0).toLocaleString()}</td>
-                  <td className="py-2.5 pr-4 text-right">
-                    <div className={row.paid ? 'text-green-400' : 'text-gray-500'}>{fmt(row.rate)}</div>
-                    {hasDiscount && row.paid && (
-                      <div className="text-[9px] text-gray-500">neto {fmt(Number(row.rate) * (1 - (Number(row.discount_percent) || discountPct || 13) / 100))}</div>
-                    )}
-                  </td>
                   <td className="py-2.5 pr-4 text-center">
                     {hasDiscount ? (
                       <span className="text-[9px] bg-orange-900/40 text-orange-400 px-1.5 py-0.5 rounded">-{Number(row.discount_percent) || discountPct || 13}%</span>
@@ -448,7 +443,7 @@ export default function OrdersTable({ truckId, truckName, period, cycle, onDataC
                     {row.created_by_name || row.created_by_email || '—'}
                   </td>
                   {!readOnly && (
-                    <td className="py-2.5">
+                    <td className="py-2.5 pr-3">
                       <div className="flex gap-1 justify-end">
                         <button onClick={() => openModal(row)} className="p-1 text-gray-500 hover:text-orange-400">
                           <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -465,6 +460,12 @@ export default function OrdersTable({ truckId, truckName, period, cycle, onDataC
                       </div>
                     </td>
                   )}
+                  <td className="py-2.5 pr-1 text-right whitespace-nowrap tabular-nums">
+                    <div className={row.paid ? 'text-green-400' : 'text-gray-500'}>{fmt(row.rate)}</div>
+                    {hasDiscount && row.paid && (
+                      <div className="text-[9px] text-gray-500">neto {fmt(Number(row.rate) * (1 - (Number(row.discount_percent) || discountPct || 13) / 100))}</div>
+                    )}
+                  </td>
                 </tr>
               )
             })}

@@ -22,9 +22,9 @@ const FILTERS = [
   { key: 'lumper', label: 'Lumper' },
 ]
 
-// Tipo · Invoice # · Fecha · Ciudad · Detalle (stretches) · Monto · Agregado por · [acciones]
-const EXP_COLS_RO = '78px 96px 96px minmax(90px, 1fr) minmax(160px, 2.4fr) 104px minmax(90px, 0.8fr)'
-const EXP_COLS = `${EXP_COLS_RO} 104px`
+// Tipo · Invoice # · Fecha · Ciudad · Detalle (stretches) · Agregado por · [acciones] · Monto (last)
+const EXP_COLS_RO = '78px 96px 96px minmax(90px, 1fr) minmax(160px, 2.4fr) minmax(90px, 0.8fr) 104px'
+const EXP_COLS = '78px 96px 96px minmax(90px, 1fr) minmax(160px, 2.4fr) minmax(90px, 0.8fr) 104px 104px'
 
 export default function ExpensesTab({ truckId, truckName, period, cycle, onDataChange, readOnly, isLis, discountPct }) {
   const toast = useToast()
@@ -328,9 +328,9 @@ export default function ExpensesTab({ truckId, truckName, period, cycle, onDataC
                   <div className="pb-2 pr-3">Fecha</div>
                   <div className="pb-2 pr-3">Ciudad</div>
                   <div className="pb-2 pr-3">Detalle</div>
-                  <div className="pb-2 pr-3 text-right">Monto</div>
                   <div className="pb-2 pr-3">Agregado por</div>
                   {!readOnly && <div className="pb-2"></div>}
+                  <div className="pb-2 pr-1 text-right">Monto</div>
                 </div>
               </th>
             </tr>
@@ -389,7 +389,6 @@ export default function ExpensesTab({ truckId, truckName, period, cycle, onDataC
                         </button>
                       )}
                     </div>
-                    <div className={`py-2.5 pr-3 text-right font-medium ${row._type === 'lumper' && row.paid ? 'text-gray-500 line-through' : 'text-red-400'} whitespace-nowrap tabular-nums`}>{fmt(row._amount)}</div>
                     <div className="py-2.5 pr-3 text-gray-500 text-xs truncate" title={row.created_by_name || row.created_by_email || ''}>
                       {row.created_by_name || row.created_by_email || '—'}
                     </div>
@@ -423,6 +422,7 @@ export default function ExpensesTab({ truckId, truckName, period, cycle, onDataC
                         )}
                       </div>
                     )}
+                    <div className={`py-2.5 pr-1 text-right font-medium ${row._type === 'lumper' && row.paid ? 'text-gray-500 line-through' : 'text-red-400'} whitespace-nowrap tabular-nums`}>{fmt(row._amount)}</div>
                   </div>
                   {hasPayment && (
                     <div className="grid transition-[grid-template-rows] duration-300 ease-out px-3" style={{ gridTemplateRows: isExpanded ? '1fr' : '0fr' }}>
