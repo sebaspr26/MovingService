@@ -1,6 +1,6 @@
 import { supabase } from './supabase'
 
-// The AI call (OpenRouter -> Gemini 2.5 Flash) runs in api/scan.js so the
+// The AI call (OpenRouter -> Gemini 3.5 Flash Lite) runs in api/scan.js so the
 // OpenRouter key never reaches the browser.
 const SCAN_URL = '/api/scan'
 const REQUEST_TIMEOUT_MS = 60000

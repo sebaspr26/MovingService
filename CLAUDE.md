@@ -6,7 +6,7 @@ App web tipo TMS para gestionar camiones de mudanza. Reemplaza hojas de Excel co
 ## Tech Stack
 - **Frontend:** React 19 + Vite 8 + Tailwind CSS v4 (via @tailwindcss/vite plugin) + React Router
 - **Backend:** Supabase (PostgreSQL + Auth + Storage)
-- **IA/OCR:** Gemini 2.5 Flash via OpenRouter API (base64 image -> JSON estructurado)
+- **IA/OCR:** Gemini 3.5 Flash Lite via OpenRouter API (base64 image -> JSON estructurado)
 - **Geolocation:** HERE Maps REST API (truck routing + geocoding)
 - **FMCSA:** Federal Motor Carrier Safety Administration API (broker/carrier lookup by MC#/DOT#/name)
 - **PDF Generation:** jsPDF + html2canvas (genera PDF para email), pdf.js v3.11 via CDN (renderiza PDFs como imagenes)
@@ -73,7 +73,7 @@ src/
     auditLog.js         - logAudit(session, {action, entityType, entityId, entityName, extraInfo}) inserta en tabla audit_log con company_id + user_id/user_email/user_name del actor. diffFields() calcula el diff de campos para logs de update. Cobertura NO es 100%: ordenes creadas via OrdersTable.jsx (quick-add en TruckView) no llaman logAudit, solo las creadas via OrderDetail.jsx
     here.js             - HERE Maps API: geocoding, truck routing (loaded miles + DH), polyline decode. Console warnings en errores
     fmcsa.js            - FMCSA API: lookupByMc, lookupByDot, searchByName (autocomplete brokers)
-    gemini.js           - Cliente del scanner: comprime imagen (max 1600px) y llama a /api/scan con el token de sesion. La llamada a OpenRouter -> Gemini 2.5 Flash vive en api/scan.js
+    gemini.js           - Cliente del scanner: comprime imagen (max 1600px) y llama a /api/scan con el token de sesion. La llamada a OpenRouter -> Gemini 3.5 Flash Lite vive en api/scan.js
     company.js          - CRUD company_settings en Supabase (getCompanySettings, updateCompanyInfo, updateBillingInfo, updateLogo, removeLogo, getLogoUrl). Cache en memoria
     permissions.js      - MODULES array, defaultPermissions(), isSuperAdmin(), canAccess(), getAllowedTruckIds(). getAllowedTruckIds retorna null (super_admin=sin filtro) o [] (sin trucks asignados = no ve nada) o array de IDs
     theme.jsx           - ThemeProvider + useTheme hook. Persiste en localStorage. Aplica clase 'light' en html

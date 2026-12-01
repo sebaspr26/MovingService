@@ -5,7 +5,8 @@ import { createClient } from '@supabase/supabase-js'
 // public JS, so anyone visiting the site could copy it and spend our credits.
 const OPENROUTER_KEY = process.env.OPENROUTER_KEY
 const OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions'
-const MODEL = 'google/gemini-2.5-flash'
+// google/gemini-2.5-flash was removed from OpenRouter (404 on every scan); 3.5 Flash Lite costs the same
+const MODEL = 'google/gemini-3.5-flash-lite'
 
 // Gemini 2.5 Flash can fall into a repetition loop in JSON mode and keep
 // generating until its ~65k token limit. Cap output and wall time so a bad
