@@ -22,6 +22,10 @@ const FILTERS = [
   { key: 'lumper', label: 'Lumper' },
 ]
 
+// Tipo · Invoice # · Fecha · Ciudad · Detalle (stretches) · Monto · Agregado por · [acciones]
+const EXP_COLS_RO = '78px 96px 96px minmax(90px, 1fr) minmax(160px, 2.4fr) 104px minmax(90px, 0.8fr)'
+const EXP_COLS = `${EXP_COLS_RO} 104px`
+
 export default function ExpensesTab({ truckId, truckName, period, cycle, onDataChange, readOnly, isLis, discountPct }) {
   const toast = useToast()
   const navigate = useNavigate()
@@ -311,18 +315,24 @@ export default function ExpensesTab({ truckId, truckName, period, cycle, onDataC
       </div>
 
       {/* Table */}
+      {/* One column template for the header and every row: each row used to size
+          its own columns ("auto"), so nothing lined up */}
       <div className="overflow-x-auto">
-        <table className="w-full text-sm">
+        <table className="w-full text-sm min-w-[820px]">
           <thead>
             <tr className="text-left text-xs text-gray-500 border-b border-gray-800">
-              <th className="pb-2 pr-3">Tipo</th>
-              <th className="pb-2 pr-3">Invoice #</th>
-              <th className="pb-2 pr-3">Fecha</th>
-              <th className="pb-2 pr-3">Ciudad</th>
-              <th className="pb-2 pr-3">Detalle</th>
-              <th className="pb-2 pr-3 text-right">Monto</th>
-              <th className="pb-2 pr-3">Agregado por</th>
-              {!readOnly && <th className="pb-2 w-16"></th>}
+              <th colSpan={readOnly ? 7 : 8} className="p-0 font-medium">
+                <div className="grid items-center" style={{ gridTemplateColumns: readOnly ? EXP_COLS_RO : EXP_COLS }}>
+                  <div className="pb-2 pr-3">Tipo</div>
+                  <div className="pb-2 pr-3">Invoice #</div>
+                  <div className="pb-2 pr-3">Fecha</div>
+                  <div className="pb-2 pr-3">Ciudad</div>
+                  <div className="pb-2 pr-3">Detalle</div>
+                  <div className="pb-2 pr-3 text-right">Monto</div>
+                  <div className="pb-2 pr-3">Agregado por</div>
+                  {!readOnly && <div className="pb-2"></div>}
+                </div>
+              </th>
             </tr>
           </thead>
           <tbody>
@@ -334,28 +344,29 @@ export default function ExpensesTab({ truckId, truckName, period, cycle, onDataC
               <tr key={rowKey} className="border-b border-gray-800/50 hover:bg-gray-800/30">
                 <td colSpan={readOnly ? 7 : 8} className="p-0">
                   <div
-                    className={`grid items-center w-full text-sm ${readOnly ? 'grid-cols-[auto_auto_auto_auto_1fr_auto_auto]' : 'grid-cols-[auto_auto_auto_auto_1fr_auto_auto_auto]'} ${hasPayment ? 'cursor-pointer' : ''}`}
+                    className={`grid items-center w-full text-sm ${hasPayment ? 'cursor-pointer' : ''}`}
+                    style={{ gridTemplateColumns: readOnly ? EXP_COLS_RO : EXP_COLS }}
                     onClick={hasPayment ? () => toggleRowOrders(row) : undefined}
                   >
                     <div className="py-2.5 pr-3">{typeBadge(row._type)}</div>
-                    <div className="py-2.5 pr-3 text-white font-medium flex items-center gap-1">
-                      {row.invoice_number || '-'}
+                    <div className="py-2.5 pr-3 text-white font-medium flex items-center gap-1 min-w-0" title={row.invoice_number || ''}>
+                      <span className="truncate">{row.invoice_number || '-'}</span>
                       {hasPayment && (
                         <svg className={`w-3 h-3 text-gray-600 transition-transform ${isExpanded ? 'rotate-180' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
                           <path strokeLinecap="round" strokeLinejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" />
                         </svg>
                       )}
                     </div>
-                    <div className="py-2.5 pr-3">{row.date}</div>
-                    <div className="py-2.5 pr-3">{row.city || '-'}</div>
-                    <div className="py-2.5 pr-3 text-gray-300">
+                    <div className="py-2.5 pr-3 whitespace-nowrap tabular-nums">{row.date || '-'}</div>
+                    <div className="py-2.5 pr-3 truncate" title={row.city || ''}>{row.city || '-'}</div>
+                    <div className="py-2.5 pr-3 text-gray-300 flex items-center min-w-0" title={[row._type === 'expense' && row.category, row._desc].filter(Boolean).join(' · ')}>
                       {row._type === 'expense' ? (
-                        <span>
-                          <span className="text-[10px] bg-gray-800 rounded px-1.5 py-0.5 mr-1.5 text-gray-400">{row.category}</span>
-                          {row._desc}
-                        </span>
+                        <>
+                          <span className="shrink-0 text-[10px] bg-gray-800 rounded px-1.5 py-0.5 mr-1.5 text-gray-400 max-w-[110px] truncate">{row.category}</span>
+                          <span className="truncate">{row._desc}</span>
+                        </>
                       ) : row._type === 'lumper' ? (
-                        <span>
+                        <span className="truncate">
                           {row._desc}
                           {row.orders?.order_number && (
                             <button
@@ -365,11 +376,11 @@ export default function ExpensesTab({ truckId, truckName, period, cycle, onDataC
                             >Orden #{row.orders.order_number}</button>
                           )}
                         </span>
-                      ) : row._desc}
+                      ) : <span className="truncate">{row._desc}</span>}
                       {row.receipt_path && (
                         <button
                           onClick={(e) => { e.stopPropagation(); setViewingReceipt(row) }}
-                          className="ml-1.5 inline-flex align-middle p-0.5 text-gray-500 hover:text-orange-400"
+                          className="shrink-0 ml-1.5 inline-flex align-middle p-0.5 text-gray-500 hover:text-orange-400"
                           title="Ver foto del recibo"
                         >
                           <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -378,8 +389,8 @@ export default function ExpensesTab({ truckId, truckName, period, cycle, onDataC
                         </button>
                       )}
                     </div>
-                    <div className={`py-2.5 pr-3 text-right font-medium ${row._type === 'lumper' && row.paid ? 'text-gray-500 line-through' : 'text-red-400'}`}>{fmt(row._amount)}</div>
-                    <div className="py-2.5 pr-3 text-gray-500 text-xs">
+                    <div className={`py-2.5 pr-3 text-right font-medium ${row._type === 'lumper' && row.paid ? 'text-gray-500 line-through' : 'text-red-400'} whitespace-nowrap tabular-nums`}>{fmt(row._amount)}</div>
+                    <div className="py-2.5 pr-3 text-gray-500 text-xs truncate" title={row.created_by_name || row.created_by_email || ''}>
                       {row.created_by_name || row.created_by_email || '—'}
                     </div>
                     {!readOnly && (

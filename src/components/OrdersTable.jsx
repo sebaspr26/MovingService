@@ -425,10 +425,11 @@ export default function OrdersTable({ truckId, truckName, period, cycle, onDataC
                       </span>
                     )}
                   </td>
-                  <td className="py-2.5 pr-4">{row.pu_date}</td>
-                  <td className="py-2.5 pr-4">{row.pu_city}</td>
-                  <td className="py-2.5 pr-4">{row.do_date}</td>
-                  <td className="py-2.5 pr-4">{row.do_city}</td>
+                  <td className="py-2.5 pr-4 whitespace-nowrap tabular-nums">{row.pu_date}</td>
+                  {/* Long cities are cut with … (full text on hover) */}
+                  <td className="py-2.5 pr-4 max-w-[160px] truncate" title={row.pu_city || ''}>{row.pu_city}</td>
+                  <td className="py-2.5 pr-4 whitespace-nowrap tabular-nums">{row.do_date}</td>
+                  <td className="py-2.5 pr-4 max-w-[160px] truncate" title={row.do_city || ''}>{row.do_city}</td>
                   <td className="py-2.5 pr-4 text-right">{Number(row.miles || 0).toLocaleString()}</td>
                   <td className="py-2.5 pr-4 text-right">
                     <div className={row.paid ? 'text-green-400' : 'text-gray-500'}>{fmt(row.rate)}</div>
@@ -443,7 +444,7 @@ export default function OrdersTable({ truckId, truckName, period, cycle, onDataC
                       <span className="text-[9px] bg-gray-800 text-gray-600 px-1.5 py-0.5 rounded">sin desc.</span>
                     )}
                   </td>
-                  <td className="py-2.5 pr-4 text-gray-500 text-xs">
+                  <td className="py-2.5 pr-4 text-gray-500 text-xs max-w-[140px] truncate" title={row.created_by_name || row.created_by_email || ''}>
                     {row.created_by_name || row.created_by_email || '—'}
                   </td>
                   {!readOnly && (
