@@ -17,6 +17,45 @@ export function normalizeBrokerName(name) {
 
 const digits = v => String(v || '').replace(/[^0-9]/g, '')
 
+// ── Our own carrier numbers ──
+// Every rate confirmation also prints the CARRIER's MC#/DOT# (ours: Dacrisam,
+// Dova...). When the scanner read those instead of the broker's, they got saved
+// on brokers (CLARK AND ADDISON TRANS ended up with Dacrisam's MC 1728861 + DOT
+// 4403456) and every later scan that read them again picked that broker. Our own
+// numbers are never a broker's: they are ignored for matching and never stored.
+let ownNumbers = { mc: new Set(), dot: new Set() }
+let ownPromise = null
+
+/** Loads the MC#/DOT# of all our companies (company_settings.company_info). Cached; never throws. */
+export function loadOwnCarrierNumbers(supabase) {
+  if (!ownPromise) {
+    ownPromise = supabase.from('company_settings').select('company_info').then(({ data }) => {
+      const mc = new Set(), dot = new Set()
+      for (const row of data || []) {
+        const info = row.company_info || {}
+        const m = digits(info.mc_number || info.mc), d = digits(info.dot_number || info.dot)
+        if (m.length >= 4) mc.add(m)
+        if (d.length >= 4) dot.add(d)
+      }
+      ownNumbers = { mc, dot }
+      return ownNumbers
+    }, () => ownNumbers)
+  }
+  return ownPromise
+}
+
+export const isOwnMc = v => !!digits(v) && ownNumbers.mc.has(digits(v))
+export const isOwnDot = v => !!digits(v) && ownNumbers.dot.has(digits(v))
+
+/** The broker with our own MC#/DOT# removed (call loadOwnCarrierNumbers first). */
+export function stripOwnNumbers(broker) {
+  if (!broker) return broker
+  const out = { ...broker }
+  if (isOwnMc(out.mc_number)) out.mc_number = null
+  if (isOwnDot(out.dot_number)) out.dot_number = null
+  return out
+}
+
 /**
  * Finds the stored broker for a scanned/typed one: same MC#, then same DOT#,
  * then same normalized name. Among name matches (duplicates), prefers one that
@@ -24,12 +63,13 @@ const digits = v => String(v || '').replace(/[^0-9]/g, '')
  */
 export function findBrokerMatch(brokers, { name, mc_number, dot_number }) {
   const list = brokers || []
-  const mc = digits(mc_number)
+  // Our own numbers never identify a broker (see loadOwnCarrierNumbers)
+  const mc = isOwnMc(mc_number) ? '' : digits(mc_number)
   if (mc) {
     const byMc = list.find(b => digits(b.mc_number) === mc)
     if (byMc) return byMc
   }
-  const dot = digits(dot_number)
+  const dot = isOwnDot(dot_number) ? '' : digits(dot_number)
   if (dot) {
     const byDot = list.find(b => digits(b.dot_number) === dot)
     if (byDot) return byDot
@@ -46,10 +86,10 @@ export function findBrokerMatch(brokers, { name, mc_number, dot_number }) {
  */
 export function findStoredMc(brokers, broker) {
   if (!broker) return ''
-  if (digits(broker.mc_number)) return broker.mc_number
+  if (digits(broker.mc_number) && !isOwnMc(broker.mc_number)) return broker.mc_number
   const key = normalizeBrokerName(broker.name)
   if (!key) return ''
-  const sibling = (brokers || []).find(b => b.id !== broker.id && digits(b.mc_number) && normalizeBrokerName(b.name) === key)
+  const sibling = (brokers || []).find(b => b.id !== broker.id && digits(b.mc_number) && !isOwnMc(b.mc_number) && normalizeBrokerName(b.name) === key)
   return sibling?.mc_number || ''
 }
 
@@ -68,6 +108,7 @@ export async function lookupStoredMcAnyCompany(supabase, name) {
     .not('mc_number', 'is', null).neq('mc_number', '')
     .ilike('name', `%${firstWord}%`)
     .limit(200)
-  const hit = (data || []).find(b => normalizeBrokerName(b.name) === key && digits(b.mc_number))
+  await loadOwnCarrierNumbers(supabase)
+  const hit = (data || []).find(b => normalizeBrokerName(b.name) === key && digits(b.mc_number) && !isOwnMc(b.mc_number))
   return hit?.mc_number || ''
 }

@@ -21,7 +21,7 @@ import { clearInvoiceCache } from '../lib/invoiceCache'
 import { askLumpersOnOrderPaid } from '../lib/lumperActions'
 import DatePicker from './DatePicker'
 import PdfViewer from './PdfViewer'
-import { findBrokerMatch, findStoredMc, lookupStoredMcAnyCompany } from '../lib/brokers'
+import { findBrokerMatch, findStoredMc, lookupStoredMcAnyCompany, loadOwnCarrierNumbers, stripOwnNumbers, isOwnMc } from '../lib/brokers'
 import { computeDeadhead, firstPickupPlace, refreshFollowingDeadheads } from '../lib/deadhead'
 import { loadAuthUsers } from '../lib/pageCache'
 import { dispatchersOfCompany } from '../lib/ordersData'
@@ -318,6 +318,7 @@ export default function OrderDetail({ orderId: propId, onClose, onSaved, default
   const dhManualRef = useRef(false)
 
   useEffect(() => {
+    loadOwnCarrierNumbers(supabase) // our MC#/DOT#, so broker matching can skip them
     Promise.all([
       (() => { const q = supabase.from('trucks').select('id, name, number, discount_percent').order('number'); const cId = getActiveCompanyId(); return cId ? q.eq('company_id', cId) : q })(),
       (() => { const q = supabase.from('brokers').select('*').order('name'); const cId = getActiveCompanyId(); return cId ? q.eq('company_id', cId) : q })(),
@@ -444,6 +445,11 @@ export default function OrderDetail({ orderId: propId, onClose, onSaved, default
     const b = allBrokers.find(x => x.id === brokerId)
     const trimmed = mcInput.trim()
     if (trimmed === (b?.mc_number || '')) return
+    // One of our own companies' MC# is never a broker's (see lib/brokers.js)
+    if (isOwnMc(trimmed)) {
+      toast.warning('Ese MC# es de una de nuestras compañías (el carrier), no del broker. Búscalo en el RC donde dice Broker.')
+      return
+    }
     const t = setTimeout(async () => {
       const { error } = await supabase.from('brokers').update({ mc_number: trimmed || null }).eq('id', brokerId)
       if (!error) {
@@ -691,6 +697,14 @@ export default function OrderDetail({ orderId: propId, onClose, onSaved, default
           // Clean MC/DOT: strip prefixes, keep only digits
           if (d.broker.mc_number) d.broker.mc_number = d.broker.mc_number.replace(/[^0-9]/g, '') || null
           if (d.broker.dot_number) d.broker.dot_number = d.broker.dot_number.replace(/[^0-9]/g, '') || null
+          // The RC also prints OUR MC#/DOT# (the carrier): if that's what was read, drop it —
+          // it made every scan land on the broker that had our numbers saved
+          await loadOwnCarrierNumbers(supabase)
+          const cleaned = stripOwnNumbers(d.broker)
+          if (cleaned.mc_number !== d.broker.mc_number || cleaned.dot_number !== d.broker.dot_number) {
+            console.warn('[RC Scan] dropped our own MC/DOT read as the broker\'s', d.broker.mc_number, d.broker.dot_number)
+          }
+          d.broker = cleaned
         }
         if (d.broker && d.broker.name) {
           // Email del RC va a la orden, no al broker
@@ -752,6 +766,7 @@ export default function OrderDetail({ orderId: propId, onClose, onSaved, default
               } catch (err) { console.warn('[RC scan FMCSA new]', err) }
             }
             brokerRecord.company_id = getActiveCompanyId() || null
+            Object.assign(brokerRecord, stripOwnNumbers(brokerRecord))
             const { data: saved, error } = await supabase.from('brokers').insert(brokerRecord).select().single()
             if (saved && !error) {
               setBrokerId(saved.id)
@@ -852,7 +867,7 @@ export default function OrderDetail({ orderId: propId, onClose, onSaved, default
       // Store the typed MC# on the broker itself (not just the input): the MC#
       // field re-syncs from the broker record as soon as it gets selected
       const typedMc = newBroker.mc_number.trim()
-      if (typedMc && !existing.mc_number) {
+      if (typedMc && !existing.mc_number && !isOwnMc(typedMc)) {
         await supabase.from('brokers').update({ mc_number: typedMc }).eq('id', existing.id)
         setAllBrokers(prev => prev.map(b => b.id === existing.id ? { ...b, mc_number: typedMc } : b))
       }
@@ -864,7 +879,7 @@ export default function OrderDetail({ orderId: propId, onClose, onSaved, default
     }
     try {
       const { data, error } = await supabase.from('brokers').insert({
-        ...newBroker,
+        ...stripOwnNumbers(newBroker),
         type: brokerType,
         name: newBroker.name.trim(),
         company_id: getActiveCompanyId() || null,
