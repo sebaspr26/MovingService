@@ -24,6 +24,8 @@ const digits = v => String(v || '').replace(/[^0-9]/g, '')
 // 4403456) and every later scan that read them again picked that broker. Our own
 // numbers are never a broker's: they are ignored for matching and never stored.
 let ownNumbers = { mc: new Set(), dot: new Set() }
+// "04403456" and "4403456" are the same DOT#: compare without leading zeros
+const bare = v => digits(v).replace(/^0+/, '')
 let ownPromise = null
 
 /** Loads the MC#/DOT# of all our companies (company_settings.company_info). Cached; never throws. */
@@ -33,7 +35,7 @@ export function loadOwnCarrierNumbers(supabase) {
       const mc = new Set(), dot = new Set()
       for (const row of data || []) {
         const info = row.company_info || {}
-        const m = digits(info.mc_number || info.mc), d = digits(info.dot_number || info.dot)
+        const m = bare(info.mc_number || info.mc), d = bare(info.dot_number || info.dot)
         if (m.length >= 4) mc.add(m)
         if (d.length >= 4) dot.add(d)
       }
@@ -44,8 +46,8 @@ export function loadOwnCarrierNumbers(supabase) {
   return ownPromise
 }
 
-export const isOwnMc = v => !!digits(v) && ownNumbers.mc.has(digits(v))
-export const isOwnDot = v => !!digits(v) && ownNumbers.dot.has(digits(v))
+export const isOwnMc = v => !!bare(v) && ownNumbers.mc.has(bare(v))
+export const isOwnDot = v => !!bare(v) && ownNumbers.dot.has(bare(v))
 
 /** The broker with our own MC#/DOT# removed (call loadOwnCarrierNumbers first). */
 export function stripOwnNumbers(broker) {
